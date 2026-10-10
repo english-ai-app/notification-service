@@ -10,6 +10,13 @@ spring:
     username: ${NOTIFICATION_DB_USERNAME:root}
     password: ${NOTIFICATION_DB_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: notification-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
 
   jpa:
     database-platform: org.hibernate.dialect.MySQLDialect
@@ -26,3 +33,7 @@ spring:
       resourceserver:
         jwt:
           jwk-set-uri: ${AUTH_JWK_SET_URI:http://localhost:8082/.well-known/jwks.json}
+
+app:
+  kafka:
+    user-registered-topic: ${USER_REGISTERED_TOPIC:english-app.user-registered.v1}

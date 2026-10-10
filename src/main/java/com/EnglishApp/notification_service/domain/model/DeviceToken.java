@@ -20,11 +20,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @Entity
-@Table(
-        name = "device_tokens",
-        uniqueConstraints = @UniqueConstraint(name = "uk_device_token", columnNames = "token"),
-        indexes = @Index(name = "idx_device_user", columnList = "user_id")
-)
+@Table(name = "device_tokens")
 public class DeviceToken {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -12,20 +12,12 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalTime;
-
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 @Entity
-@Table(
-        name = "notification_preferences",
-        uniqueConstraints = @UniqueConstraint(
-                name = "uk_pref_user_channel_category",
-                columnNames = {"user_id", "channel", "category"}
-        )
-)
+@Table(name = "notification_preferences")
 public class NotificationPreference {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -43,7 +35,4 @@ public class NotificationPreference {
     @Column(name = "is_enabled", nullable = false)
     @Builder.Default
     private Boolean enabled = true;
-
-    @Column(name = "scheduled_time")
-    private LocalTime scheduledTime;
 }

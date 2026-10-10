@@ -27,10 +27,7 @@ public class NotificationSettingsController {
     }
 
     @PutMapping
-    public NotificationSettingsResponse updateSettings(
-            @AuthenticationPrincipal Jwt jwt,
-            @Valid @RequestBody NotificationSettingsRequest request
-    ) {
+    public NotificationSettingsResponse updateSettings(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody NotificationSettingsRequest request) {
         return settingsService.updateSettings(getUserId(jwt), request);
     }
 
@@ -38,8 +35,7 @@ public class NotificationSettingsController {
         Object userIdClaim = jwt.getClaim("userId");
         if (!(userIdClaim instanceof Number userId) || userId.longValue() <= 0) {
             throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Authenticated token has no valid user id"
+                    HttpStatus.UNAUTHORIZED, "Authenticated token has no valid user id"
             );
         }
         return userId.longValue();

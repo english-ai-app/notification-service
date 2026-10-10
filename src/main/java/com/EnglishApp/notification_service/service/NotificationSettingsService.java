@@ -1,103 +1,217 @@
 package com.EnglishApp.notification_service.service;
 
+import com.EnglishApp.notification_service.common.Const;
+import com.EnglishApp.notification_service.common.DataUtil;
 import com.EnglishApp.notification_service.domain.dto.NotificationSettingsRequest;
 import com.EnglishApp.notification_service.domain.dto.NotificationSettingsResponse;
+import com.EnglishApp.notification_service.domain.dto.NotificationTypePreferenceRequest;
+import com.EnglishApp.notification_service.domain.dto.NotificationTypeSettingResponse;
 import com.EnglishApp.notification_service.domain.model.NotificationPreference;
+import com.EnglishApp.notification_service.domain.model.NotificationSchedule;
+import com.EnglishApp.notification_service.domain.model.NotificationType;
+import com.EnglishApp.notification_service.domain.model.UserNotificationSetting;
 import com.EnglishApp.notification_service.repo.NotificationPreferenceRepository;
+import com.EnglishApp.notification_service.repo.NotificationScheduleRepository;
+import com.EnglishApp.notification_service.repo.NotificationTypeRepository;
+import com.EnglishApp.notification_service.repo.UserNotificationSettingRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.time.DateTimeException;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class NotificationSettingsService {
-    private static final String PUSH_CHANNEL = "PUSH";
-    private static final Map<String, Boolean> DEFAULT_ENABLED = Map.of(
-            "ALL", true,
-            "REVIEW_REMINDER", true,
-            "STREAK", true,
-            "QUEST", true,
-            "ACHIEVEMENT", true,
-            "GROUP", true,
-            "SOCIAL", true,
-            "SYSTEM", true
+    private static final Map<String, LocalTime> DEFAULT_REMINDER_TIMES = Map.of(
+            "REVIEW_REMINDER", LocalTime.of(19, 0),
+            "STREAK", LocalTime.of(20, 0)
     );
 
     private final NotificationPreferenceRepository preferenceRepository;
+    private final NotificationScheduleRepository scheduleRepository;
+    private final NotificationTypeRepository notificationTypeRepository;
+    private final UserNotificationSettingRepository userSettingRepository;
 
-    @Transactional(readOnly = true)
+    @Transactional
     public NotificationSettingsResponse getSettings(long userId) {
+        initializeUserSettings(userId);
+        UserNotificationSetting userSetting = userSettingRepository.findById(userId)
+                .orElseThrow(() -> new IllegalStateException("User notification settings were not initialized"));
         Map<String, NotificationPreference> preferences = findPreferences(userId);
-        NotificationSettingsResponse defaults = NotificationSettingsResponse.defaults();
+
+        List<NotificationTypeSettingResponse> typeSettings =
+                notificationTypeRepository.findByStatusOrderByGroupCodeAscNameAsc(Const.ACTIVE_STATUS).stream()
+                        .map(type -> toSettingResponse(type, preferences.get(type.getCode()), userId))
+                        .toList();
+
         return new NotificationSettingsResponse(
-                enabled(preferences, "ALL"),
-                enabled(preferences, "REVIEW_REMINDER"),
-                scheduledTime(preferences, "REVIEW_REMINDER", defaults.reviewReminderTime()),
-                enabled(preferences, "STREAK"),
-                scheduledTime(preferences, "STREAK", defaults.streakReminderTime()),
-                enabled(preferences, "QUEST"),
-                enabled(preferences, "ACHIEVEMENT"),
-                enabled(preferences, "GROUP"),
-                enabled(preferences, "SOCIAL"),
-                enabled(preferences, "SYSTEM")
+                Boolean.TRUE.equals(userSetting.getPushEnabled()),
+                userSetting.getTimezone(),
+                typeSettings
         );
     }
 
     @Transactional
-    public NotificationSettingsResponse updateSettings(
-            long userId,
-            NotificationSettingsRequest request
-    ) {
-        save(userId, "ALL", request.enabled(), null);
-        save(userId, "REVIEW_REMINDER", request.reviewReminderEnabled(), request.reviewReminderTime());
-        save(userId, "STREAK", request.streakReminderEnabled(), request.streakReminderTime());
-        save(userId, "QUEST", request.questEnabled(), null);
-        save(userId, "ACHIEVEMENT", request.achievementEnabled(), null);
-        save(userId, "GROUP", request.groupActivityEnabled(), null);
-        save(userId, "SOCIAL", request.socialEnabled(), null);
-        save(userId, "SYSTEM", request.systemEnabled(), null);
+    public NotificationSettingsResponse updateSettings(long userId, NotificationSettingsRequest request) {
+        validateTimezone(request.timezone());
+        initializeUserSettings(userId);
+
+        Set<String> submittedCodes = new HashSet<>();
+        for (NotificationTypePreferenceRequest typeRequest : request.notificationTypes()) {
+            if (!submittedCodes.add(typeRequest.code())) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Duplicate notification type: " + typeRequest.code()
+                );
+            }
+            NotificationType type = notificationTypeRepository.findByCode(typeRequest.code())
+                    .filter(candidate -> candidate.getStatus() == Const.ACTIVE_STATUS)
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Unknown or inactive notification type: " + typeRequest.code()
+                    ));
+            if (!Boolean.TRUE.equals(type.getConfigurable())) {
+                continue;
+            }
+            updateTypePreference(userId, type, typeRequest);
+        }
+
+        UserNotificationSetting userSetting = userSettingRepository.findById(userId)
+                .orElseThrow(() -> new IllegalStateException("User notification settings were not initialized"));
+        userSetting.setPushEnabled(request.pushEnabled());
+        userSetting.setTimezone(request.timezone());
+        userSettingRepository.save(userSetting);
         return getSettings(userId);
+    }
+
+    @Transactional
+    public void initializeUserSettings(long userId) {
+        userSettingRepository.findById(userId).orElseGet(() ->
+                userSettingRepository.save(UserNotificationSetting.builder()
+                        .userId(userId)
+                        .pushEnabled(true)
+                        .timezone(Const.TIME_ZONE)
+                        .build())
+        );
+
+        Map<String, NotificationPreference> preferences = findPreferences(userId);
+        List<NotificationType> lstType = notificationTypeRepository.findByStatusOrderByGroupCodeAscNameAsc(Const.ACTIVE_STATUS);
+        for (NotificationType type : lstType) {
+            NotificationPreference preference = preferences.get(type.getCode());
+            if (preference == null) {
+                preference = preferenceRepository.save(NotificationPreference.builder()
+                        .userId(userId)
+                        .channel(Const.PUSH_CHANNEL)
+                        .category(type.getCode())
+                        .enabled(type.getDefaultEnabled())
+                        .build());
+                preferences.put(type.getCode(), preference);
+            }
+
+            LocalTime defaultTime = DEFAULT_REMINDER_TIMES.get(type.getCode());
+            List<NotificationSchedule> lstSchedule = scheduleRepository.findByUserIdAndNotificationTypeOrderByReminderTimeAsc(userId, type.getCode());
+            if (defaultTime != null && DataUtil.isNullOrEmpty(lstSchedule)) {
+                scheduleRepository.save(NotificationSchedule.builder()
+                        .userId(userId)
+                        .notificationType(type.getCode())
+                        .reminderTime(defaultTime)
+                        .enabled(Boolean.TRUE.equals(preference.getEnabled()))
+                        .build());
+            }
+        }
+    }
+
+    private void updateTypePreference(long userId, NotificationType type, NotificationTypePreferenceRequest request) {
+        String code = type.getCode();
+        boolean supportsSchedule = DEFAULT_REMINDER_TIMES.containsKey(code);
+        List<LocalTime> reminderTimes = request.reminderTimes().stream().distinct().toList();
+
+        if (!supportsSchedule && !reminderTimes.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Notification type does not support schedules: " + code
+            );
+        }
+        if (supportsSchedule && reminderTimes.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "At least one reminder time is required for " + code
+            );
+        }
+        if (reminderTimes.size() != request.reminderTimes().size()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Reminder times must be unique for " + code
+            );
+        }
+
+        NotificationPreference preference = preferenceRepository
+                .findByUserIdAndChannelAndCategory(userId, Const.PUSH_CHANNEL, code)
+                .orElseGet(() -> NotificationPreference.builder()
+                        .userId(userId)
+                        .channel(Const.PUSH_CHANNEL)
+                        .category(code)
+                        .build());
+        preference.setEnabled(request.enabled());
+        preferenceRepository.save(preference);
+
+        if (supportsSchedule) {
+            scheduleRepository.deleteByUserIdAndNotificationType(userId, code);
+            List<NotificationSchedule> schedules = reminderTimes.stream()
+                    .map(time -> NotificationSchedule.builder()
+                            .userId(userId)
+                            .notificationType(code)
+                            .reminderTime(time)
+                            .enabled(request.enabled())
+                            .build())
+                    .toList();
+            scheduleRepository.saveAll(schedules);
+        }
+    }
+
+    private NotificationTypeSettingResponse toSettingResponse(NotificationType type, NotificationPreference preference, long userId) {
+        List<LocalTime> reminderTimes = scheduleRepository
+                .findByUserIdAndNotificationTypeOrderByReminderTimeAsc(userId, type.getCode())
+                .stream()
+                .map(NotificationSchedule::getReminderTime)
+                .toList();
+
+        return new NotificationTypeSettingResponse(
+                type.getCode(),
+                type.getName(),
+                type.getDescription(),
+                type.getGroupCode(),
+                type.getGroupName(),
+                Boolean.TRUE.equals(type.getConfigurable()),
+                preference == null
+                        ? Boolean.TRUE.equals(type.getDefaultEnabled())
+                        : Boolean.TRUE.equals(preference.getEnabled()),
+                reminderTimes
+        );
     }
 
     private Map<String, NotificationPreference> findPreferences(long userId) {
         Map<String, NotificationPreference> preferences = new HashMap<>();
-        preferenceRepository.findByUserIdAndChannel(userId, PUSH_CHANNEL)
+        preferenceRepository.findByUserIdAndChannel(userId, Const.PUSH_CHANNEL)
                 .forEach(preference -> preferences.put(preference.getCategory(), preference));
         return preferences;
     }
 
-    private boolean enabled(Map<String, NotificationPreference> preferences, String category) {
-        NotificationPreference preference = preferences.get(category);
-        return preference == null
-                ? DEFAULT_ENABLED.get(category)
-                : Boolean.TRUE.equals(preference.getEnabled());
-    }
-
-    private LocalTime scheduledTime(
-            Map<String, NotificationPreference> preferences,
-            String category,
-            LocalTime defaultValue
-    ) {
-        NotificationPreference preference = preferences.get(category);
-        return preference == null || preference.getScheduledTime() == null
-                ? defaultValue
-                : preference.getScheduledTime();
-    }
-
-    private void save(long userId, String category, boolean enabled, LocalTime scheduledTime) {
-        NotificationPreference preference = preferenceRepository
-                .findByUserIdAndChannelAndCategory(userId, PUSH_CHANNEL, category)
-                .orElseGet(() -> NotificationPreference.builder()
-                        .userId(userId)
-                        .channel(PUSH_CHANNEL)
-                        .category(category)
-                        .build());
-        preference.setEnabled(enabled);
-        preference.setScheduledTime(scheduledTime);
-        preferenceRepository.save(preference);
+    private void validateTimezone(String timezone) {
+        try {
+            ZoneId.of(timezone);
+        } catch (DateTimeException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid timezone: " + timezone);
+        }
     }
 }
