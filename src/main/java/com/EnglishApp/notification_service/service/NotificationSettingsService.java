@@ -23,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.DateTimeException;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -45,6 +46,10 @@ public class NotificationSettingsService {
     @Transactional
     public NotificationSettingsResponse getSettings(long userId) {
         initializeUserSettings(userId);
+        return buildSettingsResponse(userId);
+    }
+
+    private NotificationSettingsResponse buildSettingsResponse(long userId) {
         UserNotificationSetting userSetting = userSettingRepository.findById(userId)
                 .orElseThrow(() -> new IllegalStateException("User notification settings were not initialized"));
         Map<String, NotificationPreference> preferences = findPreferences(userId);
@@ -64,21 +69,21 @@ public class NotificationSettingsService {
     @Transactional
     public NotificationSettingsResponse updateSettings(long userId, NotificationSettingsRequest request) {
         validateTimezone(request.timezone());
-        initializeUserSettings(userId);
+//        initializeUserSettings(userId);
+        UserNotificationSetting userSetting = userSettingRepository.findByUserIdForUpdate(userId)
+                .orElseThrow(() -> new IllegalStateException("User notification settings were not initialized"));
 
         Set<String> submittedCodes = new HashSet<>();
         for (NotificationTypePreferenceRequest typeRequest : request.notificationTypes()) {
             if (!submittedCodes.add(typeRequest.code())) {
                 throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Duplicate notification type: " + typeRequest.code()
+                        HttpStatus.BAD_REQUEST, "Duplicate notification type: " + typeRequest.code()
                 );
             }
             NotificationType type = notificationTypeRepository.findByCode(typeRequest.code())
                     .filter(candidate -> candidate.getStatus() == Const.ACTIVE_STATUS)
                     .orElseThrow(() -> new ResponseStatusException(
-                            HttpStatus.BAD_REQUEST,
-                            "Unknown or inactive notification type: " + typeRequest.code()
+                            HttpStatus.BAD_REQUEST, "Unknown or inactive notification type: " + typeRequest.code()
                     ));
             if (!Boolean.TRUE.equals(type.getConfigurable())) {
                 continue;
@@ -86,12 +91,10 @@ public class NotificationSettingsService {
             updateTypePreference(userId, type, typeRequest);
         }
 
-        UserNotificationSetting userSetting = userSettingRepository.findById(userId)
-                .orElseThrow(() -> new IllegalStateException("User notification settings were not initialized"));
         userSetting.setPushEnabled(request.pushEnabled());
         userSetting.setTimezone(request.timezone());
         userSettingRepository.save(userSetting);
-        return getSettings(userId);
+        return buildSettingsResponse(userId);
     }
 
     @Transactional
@@ -138,20 +141,17 @@ public class NotificationSettingsService {
 
         if (!supportsSchedule && !reminderTimes.isEmpty()) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Notification type does not support schedules: " + code
+                    HttpStatus.BAD_REQUEST, "Notification type does not support schedules: " + code
             );
         }
         if (supportsSchedule && reminderTimes.isEmpty()) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "At least one reminder time is required for " + code
+                    HttpStatus.BAD_REQUEST, "At least one reminder time is required for " + code
             );
         }
         if (reminderTimes.size() != request.reminderTimes().size()) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Reminder times must be unique for " + code
+                    HttpStatus.BAD_REQUEST, "Reminder times must be unique for " + code
             );
         }
 
@@ -166,16 +166,43 @@ public class NotificationSettingsService {
         preferenceRepository.save(preference);
 
         if (supportsSchedule) {
-            scheduleRepository.deleteByUserIdAndNotificationType(userId, code);
-            List<NotificationSchedule> schedules = reminderTimes.stream()
-                    .map(time -> NotificationSchedule.builder()
+            Map<LocalTime, NotificationSchedule> existingByTime = new HashMap<>();
+            List<NotificationSchedule> duplicateSchedules = new ArrayList<>();
+            scheduleRepository.findByUserIdAndNotificationTypeOrderByReminderTimeAsc(userId, code)
+                    .forEach(schedule -> {
+                        if (existingByTime.putIfAbsent(schedule.getReminderTime(), schedule) != null) {
+                            duplicateSchedules.add(schedule);
+                        }
+                    });
+            Set<LocalTime> requestedTimes = Set.copyOf(reminderTimes);
+
+            List<NotificationSchedule> removedSchedules = new ArrayList<>(duplicateSchedules);
+            removedSchedules.addAll(existingByTime.entrySet().stream()
+                    .filter(entry -> !requestedTimes.contains(entry.getKey()))
+                    .map(Map.Entry::getValue)
+                    .toList());
+            if (!removedSchedules.isEmpty()) {
+                scheduleRepository.deleteAll(removedSchedules);
+                scheduleRepository.flush();
+            }
+
+            List<NotificationSchedule> addedSchedules = new java.util.ArrayList<>();
+            for (LocalTime time : reminderTimes) {
+                NotificationSchedule existing = existingByTime.get(time);
+                if (existing != null) {
+                    existing.setEnabled(request.enabled());
+                } else {
+                    addedSchedules.add(NotificationSchedule.builder()
                             .userId(userId)
                             .notificationType(code)
                             .reminderTime(time)
                             .enabled(request.enabled())
-                            .build())
-                    .toList();
-            scheduleRepository.saveAll(schedules);
+                            .build());
+                }
+            }
+            if (!addedSchedules.isEmpty()) {
+                scheduleRepository.saveAllAndFlush(addedSchedules);
+            }
         }
     }
 

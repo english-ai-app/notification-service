@@ -21,14 +21,7 @@ import java.time.LocalTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @Entity
-@Table(
-        name = "notification_schedules",
-        uniqueConstraints = @UniqueConstraint(
-                name = "uk_schedule_user_type_time",
-                columnNames = {"user_id", "notification_type", "reminder_time"}
-        ),
-        indexes = @Index(name = "idx_schedule_enabled_time", columnList = "is_enabled, reminder_time")
-)
+@Table(name = "notification_schedules")
 public class NotificationSchedule {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
