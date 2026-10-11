@@ -34,6 +34,9 @@ spring:
         jwt:
           jwk-set-uri: ${AUTH_JWK_SET_URI:http://localhost:8082/.well-known/jwks.json}
 
+firebase:
+  credentials-path: ${FIREBASE_CREDENTIALS_PATH:src/main/resources/firebase/serviceAccountKey.json}
+
 app:
   kafka:
     user-registered-topic: ${USER_REGISTERED_TOPIC:english-app.user-registered.v1}

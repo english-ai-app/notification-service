@@ -41,8 +41,9 @@ public class DeviceToken {
     @Column(name = "last_used_at")
     private LocalDateTime lastUsedAt;
 
-    @Column(nullable = false)
-    private Boolean active;
+    @Column(name = "status", nullable = false)
+    @Builder.Default
+    private Integer status = 2;
 
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
