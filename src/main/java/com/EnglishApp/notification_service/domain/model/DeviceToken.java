@@ -40,4 +40,10 @@ public class DeviceToken {
 
     @Column(name = "last_used_at")
     private LocalDateTime lastUsedAt;
+
+    @Column(nullable = false)
+    private Boolean active;
+
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
 }

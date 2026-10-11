@@ -98,6 +98,43 @@ public class NotificationSettingsService {
     }
 
     @Transactional
+    public NotificationSettingsResponse deleteReminderTime(
+            long userId,
+            String typeCode,
+            LocalTime reminderTime
+    ) {
+        userSettingRepository.findByUserIdForUpdate(userId)
+                .orElseThrow(() -> new IllegalStateException("User notification settings were not initialized"));
+
+        if (!DEFAULT_REMINDER_TIMES.containsKey(typeCode)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Notification type does not support schedules: " + typeCode
+            );
+        }
+
+        List<NotificationSchedule> schedules =
+                scheduleRepository.findByUserIdAndNotificationTypeOrderByReminderTimeAsc(userId, typeCode);
+        boolean timeExists = schedules.stream()
+                .anyMatch(schedule -> schedule.getReminderTime().equals(reminderTime));
+        boolean anotherTimeRemains = schedules.stream()
+                .anyMatch(schedule -> !schedule.getReminderTime().equals(reminderTime));
+
+        if (!timeExists) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Reminder time was not found");
+        }
+        if (!anotherTimeRemains) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "At least one reminder time must remain for " + typeCode
+            );
+        }
+
+        scheduleRepository.deleteByUserIdAndNotificationTypeAndReminderTime(userId, typeCode, reminderTime);
+        return buildSettingsResponse(userId);
+    }
+
+    @Transactional
     public void initializeUserSettings(long userId) {
         userSettingRepository.findById(userId).orElseGet(() ->
                 userSettingRepository.save(UserNotificationSetting.builder()

@@ -5,15 +5,16 @@ import com.EnglishApp.notification_service.domain.dto.NotificationSettingsRespon
 import com.EnglishApp.notification_service.service.NotificationSettingsService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalTime;
 
 @RestController
 @RequiredArgsConstructor
@@ -22,22 +23,21 @@ public class NotificationSettingsController {
     private final NotificationSettingsService settingsService;
 
     @GetMapping
-    public NotificationSettingsResponse getSettings(@AuthenticationPrincipal Jwt jwt) {
-        return settingsService.getSettings(getUserId(jwt));
+    public NotificationSettingsResponse getSettings(@RequestParam long userId) {
+        return settingsService.getSettings(userId);
     }
 
     @PutMapping
-    public NotificationSettingsResponse updateSettings(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody NotificationSettingsRequest request) {
-        return settingsService.updateSettings(getUserId(jwt), request);
+    public NotificationSettingsResponse updateSettings(@Valid @RequestBody NotificationSettingsRequest request) {
+        return settingsService.updateSettings(request.userId(), request);
     }
 
-    private long getUserId(Jwt jwt) {
-        Object userIdClaim = jwt.getClaim("userId");
-        if (!(userIdClaim instanceof Number userId) || userId.longValue() <= 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED, "Authenticated token has no valid user id"
-            );
-        }
-        return userId.longValue();
+    @DeleteMapping("/{typeCode}/schedules")
+    public NotificationSettingsResponse deleteReminderTime(
+            @PathVariable String typeCode,
+            @RequestParam long userId,
+            @RequestParam LocalTime time
+    ) {
+        return settingsService.deleteReminderTime(userId, typeCode, time);
     }
 }
