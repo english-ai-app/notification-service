@@ -103,6 +103,9 @@ jobs:
             | jq -e '.mediaType == "application/vnd.docker.distribution.manifest.v2+json"'
 
       # STEP 7: Release container trên Heroku
+      - name: Configure Heroku container stack
+        run: heroku stack:set container -a "$HEROKU_APP_NAME"
+
       - name: Release application
         run: |
           heroku container:release web \
