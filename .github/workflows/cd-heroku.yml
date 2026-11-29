@@ -67,9 +67,11 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # STEP 2: Pull đúng image đã được CI build
-      - name: Pull Docker image
-        run: docker pull "$IMAGE"
+      # STEP 2: Cài công cụ chuyển định dạng manifest, không build lại image
+      - name: Install Skopeo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y skopeo
 
       # STEP 3: Cài đặt Heroku CLI
       - name: Install Heroku CLI
@@ -83,17 +85,22 @@ jobs:
             --username=_ \
             --password-stdin registry.heroku.com
 
-      # STEP 5: Đổi tag image theo định dạng của Heroku
-      - name: Tag Docker image
+      # STEP 5: Chọn image linux/amd64 và chuyển manifest sang Docker V2 Schema 2
+      - name: Copy Docker V2 image to Heroku
         run: |
-          docker tag "$IMAGE" \
-            "registry.heroku.com/$HEROKU_APP_NAME/web"
+          skopeo --override-os linux --override-arch amd64 copy \
+            --src-authfile "$HOME/.docker/config.json" \
+            --dest-authfile "$HOME/.docker/config.json" \
+            --format v2s2 \
+            "docker://$IMAGE" \
+            "docker://registry.heroku.com/$HEROKU_APP_NAME/web:latest"
 
-      # STEP 6: Push image sang Heroku Registry
-      - name: Push image to Heroku
+      # STEP 6: Kiểm tra định dạng tại registry trước khi release
+      - name: Verify Heroku image manifest
         run: |
-          docker push \
-            "registry.heroku.com/$HEROKU_APP_NAME/web"
+          skopeo inspect --authfile "$HOME/.docker/config.json" --raw \
+            "docker://registry.heroku.com/$HEROKU_APP_NAME/web:latest" \
+            | jq -e '.mediaType == "application/vnd.docker.distribution.manifest.v2+json"'
 
       # STEP 7: Release container trên Heroku
       - name: Release application
