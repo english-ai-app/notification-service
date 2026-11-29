@@ -1,0 +1,205 @@
+
+# ==========================================================
+# NOTIFICATION SERVICE - CONTINUOUS INTEGRATION
+# ==========================================================
+# Mục đích:
+#   1. Kiểm tra source code khi tạo Pull Request vào dev.
+#   2. Build và test khi push hoặc merge code vào dev.
+#   3. Build Docker image.
+#   4. Publish Docker image lên GitHub Container Registry.
+# ==========================================================
+
+name: Notification Service CI
+
+# ----------------------------------------------------------
+# 1. TRIGGER - Điều kiện kích hoạt workflow
+# ----------------------------------------------------------
+on:
+  # Chạy khi push trực tiếp hoặc merge PR vào dev
+  push:
+    branches:
+      - dev
+
+  # Chạy khi tạo PR hoặc cập nhật PR hướng vào dev
+  pull_request:
+    branches:
+      - dev
+
+  # Cho phép chạy CI thủ công trên GitHub Actions
+  workflow_dispatch:
+
+# Quyền mặc định của workflow: chỉ đọc source code
+permissions:
+  contents: read
+
+# ----------------------------------------------------------
+# 2. ENVIRONMENT - Biến dùng chung trong workflow
+# ----------------------------------------------------------
+env:
+  REGISTRY: ghcr.io
+  SERVICE_NAME: notification-service
+  JAVA_VERSION: '21'
+
+# ----------------------------------------------------------
+# 3. JOBS - Danh sách công việc
+# ----------------------------------------------------------
+jobs:
+
+  # ========================================================
+  # JOB 1: BUILD AND TEST
+  # Chạy cho cả Pull Request và Push
+  # ========================================================
+  build:
+    name: Build and Test
+    runs-on: ubuntu-latest
+
+    # Truyền tên image cho job publish
+    outputs:
+      image: ${{ steps.metadata.outputs.image }}
+
+    steps:
+
+      # STEP 1: Tải source code về GitHub Runner
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      # STEP 2: Cài đặt Java và cache Maven dependencies
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+
+      # STEP 3: Build Maven và chạy các bài test
+      # Nếu test thất bại, pipeline sẽ dừng tại đây
+      - name: Maven build and test
+        run: mvn clean verify -B
+
+      # STEP 4: Tạo tên Docker image
+      # Chuyển GitHub owner thành chữ thường
+      # Sử dụng commit SHA để định danh phiên bản
+      - name: Generate image metadata
+        id: metadata
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          IMAGE="$REGISTRY/$OWNER/$SERVICE_NAME:dev-$GITHUB_SHA"
+
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+          echo "Docker image: $IMAGE"
+
+      # STEP 5: Build Docker image từ Dockerfile
+      # linux/amd64 để tương thích Heroku Cedar
+      - name: Build Docker image
+        run: |
+          docker build \
+            --platform linux/amd64 \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            -t "${{ steps.metadata.outputs.image }}" \
+            .
+
+      # STEP 6: Export Docker image thành file TAR
+      # Các job chạy trên runner riêng biệt,
+      # nên cần chuyển image sang job publish
+      - name: Export Docker image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        run: |
+          docker save \
+            -o notification-service.tar \
+            "${{ steps.metadata.outputs.image }}"
+
+      # STEP 7: Upload image dưới dạng GitHub Artifact
+      # Chỉ lưu tạm để chuyển giữa các job
+      - name: Upload Docker image artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        uses: actions/upload-artifact@v4
+        with:
+          name: notification-service-image
+          path: notification-service.tar
+          retention-days: 1
+          compression-level: 0
+
+  # ========================================================
+  # JOB 2: PUBLISH IMAGE
+  # Chỉ chạy khi push hoặc merge code vào dev
+  # ========================================================
+  publish:
+    name: Publish Image to GHCR
+    runs-on: ubuntu-latest
+
+    # Chờ job build thành công
+    needs: build
+
+    # Không publish image khi đang kiểm tra Pull Request
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+
+    # Cấp quyền ghi package riêng cho job publish
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+
+      # STEP 1: Download Docker image từ job build
+      - name: Download Docker image artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: notification-service-image
+
+      # STEP 2: Import image vào Docker của runner hiện tại
+      - name: Load Docker image
+        run: docker load -i notification-service.tar
+
+      # STEP 3: Đăng nhập GitHub Container Registry
+      # GITHUB_TOKEN được GitHub cấp tự động
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # STEP 4: Push image lên GHCR
+      # Sử dụng đúng image đã được build ở job trước
+      - name: Push Docker image
+        run: |
+          docker push "${{ needs.build.outputs.image }}"
+
+      # STEP 5: Hiển thị kết quả CI
+      - name: Print published image
+        run: |
+          echo "Publish Docker image successfully"
+          echo "${{ needs.build.outputs.image }}"
+
+
+
+  # ========================================================
+  # JOB 3: CONTINUOUS DEPLOYMENT
+  # Gọi reusable workflow để deploy lên Heroku
+  # ========================================================
+  deploy:
+    name: Deploy to Heroku
+
+    # Chờ cả build và publish thành công
+    needs:
+      - build
+      - publish
+
+    # Chỉ deploy khi push hoặc merge vào dev
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+
+    # Cấp quyền đọc image cho CD
+    permissions:
+      contents: read
+      packages: read
+
+    # Gọi workflow CD
+    uses: ./.github/workflows/cd-heroku.yml
+
+    # Truyền image đã được CI build
+    with:
+      image: ${{ needs.build.outputs.image }}
+
+    # Truyền API Key để CD xác thực với Heroku
+    secrets:
+      HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}

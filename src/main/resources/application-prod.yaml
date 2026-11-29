@@ -1,0 +1,19 @@
+spring:
+  kafka:
+    listener:
+      auto-startup: false
+    properties:
+      "[security.protocol]": ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
+      "[sasl.mechanism]": ${KAFKA_SASL_MECHANISM:PLAIN}
+      "[sasl.jaas.config]": ${KAFKA_SASL_JAAS_CONFIG:}
+  datasource:
+    url: 'jdbc:mysql://gateway01.ap-northeast-1.prod.aws.tidbcloud.com:4000/notification_service?sslMode=VERIFY_IDENTITY'
+    username: '2tJAoDojPNt1bmo.root'
+    password: 'lRx4ucLAgCiWyVww'
+
+logging:
+  level:
+    root: ${LOG_LEVEL:INFO}
+    com.EnglishApp.notification_service: ${NOTIFICATION_LOG_LEVEL:INFO}
+    org.hibernate.SQL: ${SQL_LOG_LEVEL:DEBUG}
+    org.hibernate.orm.jdbc.bind: ${SQL_BIND_LOG_LEVEL:OFF}

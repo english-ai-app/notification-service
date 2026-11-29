@@ -1,0 +1,22 @@
+# Ignore the service account key file for Firebase
+src/main/resources/firebase/serviceAccountKey.json
+
+# Git metadata
+.git
+.github
+
+# IDE configuration
+.idea
+.vscode
+
+# Environment files
+.env
+.env.*
+
+# Source code không cần thiết vì CI đã build JAR
+src
+
+# Log files
+*.log
+
+nó

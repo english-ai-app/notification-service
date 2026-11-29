@@ -1,5 +1,5 @@
 server:
-  port: ${SERVER_PORT:9009}
+  port: ${PORT:${SERVER_PORT:9009}}
 
 spring:
   application:
@@ -38,5 +38,7 @@ firebase:
   credentials-path: ${FIREBASE_CREDENTIALS_PATH:src/main/resources/firebase/serviceAccountKey.json}
 
 app:
+  test-auth:
+    enabled: ${NOTIFICATION_TEST_AUTH_ENABLED:true}
   kafka:
     user-registered-topic: ${USER_REGISTERED_TOPIC:english-app.user-registered.v1}

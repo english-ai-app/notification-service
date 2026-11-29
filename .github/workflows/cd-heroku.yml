@@ -1,0 +1,108 @@
+
+# ==========================================================
+# NOTIFICATION SERVICE - CONTINUOUS DEPLOYMENT
+# ==========================================================
+# Mục đích:
+#   1. Nhận Docker image đã được CI publish.
+#   2. Pull image từ GHCR.
+#   3. Push image sang Heroku Container Registry.
+#   4. Release ứng dụng trên Heroku.
+#
+# Không build lại source code hoặc Docker image.
+# ==========================================================
+
+name: Notification Service CD - Heroku
+
+# ----------------------------------------------------------
+# 1. TRIGGER
+# Workflow này được gọi từ CI sau khi publish thành công
+# ----------------------------------------------------------
+on:
+  workflow_call:
+    inputs:
+
+      # Docker image chính xác cần deploy
+      image:
+        description: Docker image from GHCR
+        required: true
+        type: string
+
+    secrets:
+
+      # API Key dùng để xác thực với Heroku
+      HEROKU_API_KEY:
+        required: true
+
+# Chỉ cần quyền đọc package từ GHCR
+permissions:
+  contents: read
+  packages: read
+
+# ----------------------------------------------------------
+# 2. DEPLOYMENT JOB
+# ----------------------------------------------------------
+jobs:
+  deploy:
+    name: Deploy Notification Service
+    runs-on: ubuntu-latest
+
+    # Không cho nhiều job deploy chạy đồng thời
+    concurrency:
+      group: notification-service-heroku-dev
+      cancel-in-progress: false
+
+    # Các biến được sử dụng trong quá trình deploy
+    env:
+      IMAGE: ${{ inputs.image }}
+      HEROKU_APP_NAME: ${{ vars.HEROKU_APP_NAME }}
+      HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+
+    steps:
+
+      # STEP 1: Đăng nhập GHCR
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # STEP 2: Pull đúng image đã được CI build
+      - name: Pull Docker image
+        run: docker pull "$IMAGE"
+
+      # STEP 3: Cài đặt Heroku CLI
+      - name: Install Heroku CLI
+        run: |
+          curl -fsSL https://cli-assets.heroku.com/install.sh | sh
+
+      # STEP 4: Đăng nhập Heroku Container Registry
+      - name: Login to Heroku Registry
+        run: |
+          echo "$HEROKU_API_KEY" | docker login \
+            --username=_ \
+            --password-stdin registry.heroku.com
+
+      # STEP 5: Đổi tag image theo định dạng của Heroku
+      - name: Tag Docker image
+        run: |
+          docker tag "$IMAGE" \
+            "registry.heroku.com/$HEROKU_APP_NAME/web"
+
+      # STEP 6: Push image sang Heroku Registry
+      - name: Push image to Heroku
+        run: |
+          docker push \
+            "registry.heroku.com/$HEROKU_APP_NAME/web"
+
+      # STEP 7: Release container trên Heroku
+      - name: Release application
+        run: |
+          heroku container:release web \
+            -a "$HEROKU_APP_NAME"
+
+      # STEP 8: Hiển thị kết quả release
+      - name: Print release information
+        run: |
+          echo "Released image: $IMAGE"
+          heroku ps -a "$HEROKU_APP_NAME"
