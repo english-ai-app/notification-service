@@ -9,6 +9,7 @@ import com.EnglishApp.notification_service.service.DeviceTokenService;
 import com.EnglishApp.notification_service.service.FirebasePushService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -26,6 +27,9 @@ import org.springframework.web.server.ResponseStatusException;
 public class DeviceTokenController {
     private final DeviceTokenService deviceTokenService;
     private final FirebasePushService firebasePushService;
+
+    @Value("${app.test-auth.enabled:false}")
+    private boolean testAuthEnabled;
 
     @PostMapping("/device-tokens")
     @ResponseStatus(HttpStatus.OK)
@@ -54,6 +58,12 @@ public class DeviceTokenController {
     }
 
     private long authenticatedUserId(Jwt jwt) {
+        if (testAuthEnabled) {
+            return 1L;
+        }
+        if (jwt == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication is required");
+        }
         Object claim = jwt.getClaims().get("userId");
         if (claim instanceof Number number && number.longValue() > 0) {
             return number.longValue();
