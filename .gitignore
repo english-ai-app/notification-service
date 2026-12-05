@@ -34,3 +34,10 @@ build/
 
 src/main/resources/firebase/serviceAccountKey.json
 
+# Runtime logs
+log/
+logs/
+*.log
+*.log.*
+*.log-*
+

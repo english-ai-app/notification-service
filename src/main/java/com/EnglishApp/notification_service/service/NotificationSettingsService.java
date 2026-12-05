@@ -1,5 +1,6 @@
 package com.EnglishApp.notification_service.service;
 
+import com.EnglishApp.notification_service.common.DateUtils;
 import com.EnglishApp.notification_service.common.Const;
 import com.EnglishApp.notification_service.common.DataUtil;
 import com.EnglishApp.notification_service.domain.dto.NotificationSettingsRequest;
@@ -22,7 +23,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.DateTimeException;
 import java.time.LocalTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -273,7 +273,7 @@ public class NotificationSettingsService {
 
     private void validateTimezone(String timezone) {
         try {
-            ZoneId.of(timezone);
+            DateUtils.parseZoneId(timezone);
         } catch (DateTimeException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid timezone: " + timezone);
         }

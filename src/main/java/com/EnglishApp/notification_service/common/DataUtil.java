@@ -2,8 +2,12 @@ package com.EnglishApp.notification_service.common;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
-public class DataUtil {
+public final class DataUtil {
+    private DataUtil() {
+    }
+
     public static boolean nullOrEmpty(CharSequence cs) {
         int strLen;
         if (cs == null || (strLen = cs.length()) == 0) {
@@ -23,6 +27,10 @@ public class DataUtil {
 
     public static boolean isNullOrEmpty(final Collection<?> collection) {
         return collection == null || collection.isEmpty();
+    }
+
+    public static boolean isNullOrEmpty(final Map<?, ?> map) {
+        return map == null || map.isEmpty();
     }
 
     public static boolean hasText(CharSequence cs) {

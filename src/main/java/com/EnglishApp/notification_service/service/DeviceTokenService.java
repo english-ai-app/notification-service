@@ -1,5 +1,6 @@
 package com.EnglishApp.notification_service.service;
 
+import com.EnglishApp.notification_service.common.DateUtils;
 import com.EnglishApp.notification_service.common.Const;
 import com.EnglishApp.notification_service.domain.dto.DeviceTokenRequest;
 import com.EnglishApp.notification_service.domain.dto.DeviceTokenResponse;
@@ -19,7 +20,7 @@ public class DeviceTokenService {
 
     @Transactional
     public DeviceTokenResponse register(Long userId, DeviceTokenRequest request) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = DateUtils.now();
         DeviceToken token = deviceTokenRepository.findByToken(request.token())
                 .orElseGet(() -> DeviceToken.builder()
                         .token(request.token())

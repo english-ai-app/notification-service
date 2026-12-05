@@ -1,5 +1,6 @@
 package com.EnglishApp.notification_service.service;
 
+import com.EnglishApp.notification_service.common.DataUtil;
 import com.EnglishApp.notification_service.domain.dto.TestNotificationRequest;
 import com.EnglishApp.notification_service.domain.dto.TestNotificationResponse;
 import com.EnglishApp.notification_service.domain.model.DeviceToken;
@@ -130,7 +131,7 @@ public class FirebasePushService {
     }
 
     private String serializeData(Map<String, String> data) {
-        if (data == null || data.isEmpty()) {
+        if (DataUtil.isNullOrEmpty(data)) {
             return null;
         }
 
