@@ -1,6 +1,8 @@
 package com.EnglishApp.notification_service.service.impl;
 
 import com.EnglishApp.notification_service.common.DataUtil;
+import com.EnglishApp.notification_service.common.Const;
+import com.EnglishApp.notification_service.domain.dto.PushNotificationRequest;
 import com.EnglishApp.notification_service.domain.dto.TestNotificationRequest;
 import com.EnglishApp.notification_service.domain.dto.TestNotificationResponse;
 import com.EnglishApp.notification_service.domain.model.DeviceToken;
@@ -41,47 +43,49 @@ public class FirebasePushServiceImpl implements FirebasePushService {
 
     @Override
     public TestNotificationResponse sendTest(Long userId, TestNotificationRequest request) {
-        List<DeviceToken> deviceTokens = deviceTokenRepository.findByUserIdAndStatus(userId, 2);
+        return send(userId, PushNotificationRequest.builder()
+                .notificationType(Const.SYSTEM)
+                .title(request.title())
+                .body(request.body())
+                .data(request.data())
+                .build());
+    }
+
+    @Override
+    public TestNotificationResponse send(Long userId, PushNotificationRequest request) {
+        List<DeviceToken> deviceTokens = deviceTokenRepository.findByUserIdAndStatus(userId, Const.ACTIVE_STATUS);
         if (deviceTokens.isEmpty()) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "No active FCM device tokens are registered for this user");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No active FCM device tokens are registered for this user");
         }
 
         FirebaseApp firebaseApp = firebaseAppProvider.getIfAvailable();
         if (firebaseApp == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "Firebase Admin credentials are not configured");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Firebase Admin credentials are not configured");
         }
 
         List<String> tokens = deviceTokens.stream().map(DeviceToken::getToken).toList();
         List<String> invalidTokens = new ArrayList<>();
         int sentCount = 0;
         int failedCount = 0;
-        for (int start = 0; start < tokens.size(); start += 500) {
-            List<String> tokenBatch = tokens.subList(start, Math.min(start + 500, tokens.size()));
+        for (int start = 0; start < tokens.size(); start += Const.FCM_BATCH_SIZE) {
+            List<String> tokenBatch = tokens.subList(start, Math.min(start + Const.FCM_BATCH_SIZE, tokens.size()));
             MulticastMessage message =
                     MulticastMessage.builder()
                             .addAllTokens(tokenBatch)
                             .setNotification(
                                     Notification.builder()
-                                            .setTitle(request.title())
-                                            .setBody(request.body())
+                                            .setTitle(request.getTitle())
+                                            .setBody(request.getBody())
                                             .build())
-                            .putAllData(request.data() == null ? Map.of() : request.data())
+                            .putAllData(request.getData() == null ? Map.of() : request.getData())
                             .build();
 
             BatchResponse batchResponse;
             try {
-                batchResponse =
-                        FirebaseMessaging.getInstance(firebaseApp).sendEachForMulticast(message);
+                batchResponse = FirebaseMessaging.getInstance(firebaseApp).sendEachForMulticast(message);
             } catch (FirebaseMessagingException exception) {
                 log.error("FCM multicast request failed for userId={}", userId, exception);
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_GATEWAY,
-                        "Firebase could not send the notification",
-                        exception);
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Firebase could not send the notification", exception);
             }
 
             sentCount += batchResponse.getSuccessCount();
@@ -93,17 +97,12 @@ public class FirebasePushServiceImpl implements FirebasePushService {
                 }
 
                 FirebaseMessagingException exception = response.getException();
-                MessagingErrorCode errorCode =
-                        exception == null ? null : exception.getMessagingErrorCode();
-                if (errorCode == MessagingErrorCode.UNREGISTERED
-                        || errorCode == MessagingErrorCode.INVALID_ARGUMENT) {
+                MessagingErrorCode errorCode = exception == null ? null : exception.getMessagingErrorCode();
+
+                if (errorCode == MessagingErrorCode.UNREGISTERED || errorCode == MessagingErrorCode.INVALID_ARGUMENT) {
                     invalidTokens.add(tokenBatch.get(index));
                 } else {
-                    log.warn(
-                            "FCM delivery failed for userId={} errorCode={}",
-                            userId,
-                            errorCode,
-                            exception);
+                    log.warn("FCM delivery failed for userId={} errorCode={}", userId, errorCode, exception);
                 }
             }
         }
@@ -111,18 +110,16 @@ public class FirebasePushServiceImpl implements FirebasePushService {
         invalidTokens.forEach(token -> deviceTokenRepository.deleteByUserIdAndToken(userId, token));
 
         if (sentCount == 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_GATEWAY,
-                    "Firebase could not deliver the notification to any registered device");
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Firebase could not deliver the notification to any registered device");
         }
 
         UserNotification notification =
                 UserNotification.builder()
                         .userId(userId)
-                        .notificationType("SYSTEM")
-                        .title(request.title())
-                        .body(request.body())
-                        .dataJson(serializeData(request.data()))
+                        .notificationType(request.getNotificationType())
+                        .title(request.getTitle())
+                        .body(request.getBody())
+                        .dataJson(serializeData(request.getData()))
                         .read(false)
                         .build();
         UserNotification savedNotification = userNotificationRepository.save(notification);
@@ -138,8 +135,7 @@ public class FirebasePushServiceImpl implements FirebasePushService {
         try {
             return objectMapper.writeValueAsString(data);
         } catch (JsonProcessingException exception) {
-            throw new IllegalArgumentException(
-                    "Notification data could not be serialized", exception);
+            throw new IllegalArgumentException("Notification data could not be serialized", exception);
         }
     }
 }

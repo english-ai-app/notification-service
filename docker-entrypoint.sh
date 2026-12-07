@@ -7,4 +7,4 @@ if [ -n "${FIREBASE_SERVICE_ACCOUNT_JSON:-}" ]; then
   export FIREBASE_CREDENTIALS_PATH=/tmp/firebase-service-account.json
 fi
 
-exec java -jar /app/app.jar
+exec java -Duser.timezone=Asia/Ho_Chi_Minh -jar /app/app.jar
