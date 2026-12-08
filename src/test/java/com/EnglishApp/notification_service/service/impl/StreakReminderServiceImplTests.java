@@ -7,7 +7,7 @@ import com.EnglishApp.notification_service.domain.dto.TestNotificationResponse;
 import com.EnglishApp.notification_service.domain.dto.NotificationMessageTemplate;
 import com.EnglishApp.notification_service.domain.dto.NotificationJobResponse;
 import com.EnglishApp.notification_service.repo.NotificationDeliveryRepository;
-import com.EnglishApp.notification_service.repo.StreakReminderRepository;
+import com.EnglishApp.notification_service.repo.NotificationScheduleRepository;
 import com.EnglishApp.notification_service.service.FirebasePushService;
 import com.EnglishApp.notification_service.service.NotificationTemplateService;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,7 +34,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class StreakReminderServiceImplTests {
     @Mock
-    private StreakReminderRepository repository;
+    private NotificationScheduleRepository repository;
     @Mock
     private FirebasePushService pushService;
     @Mock

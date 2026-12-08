@@ -9,7 +9,8 @@ import org.springframework.data.repository.query.Param;
 import java.time.LocalTime;
 import java.util.List;
 
-public interface NotificationScheduleRepository extends JpaRepository<NotificationSchedule, Long> {
+public interface NotificationScheduleRepository
+        extends JpaRepository<NotificationSchedule, Long>, NotificationScheduleRepoCustom {
     List<NotificationSchedule> findByUserId(Long userId);
 
     List<NotificationSchedule> findByUserIdAndNotificationTypeOrderByReminderTimeAsc(Long userId, String notificationType);

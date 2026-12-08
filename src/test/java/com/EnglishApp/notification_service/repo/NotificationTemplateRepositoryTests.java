@@ -3,8 +3,10 @@ package com.EnglishApp.notification_service.repo;
 import com.EnglishApp.notification_service.common.Const;
 import com.EnglishApp.notification_service.service.NotificationTemplateService;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -18,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class NotificationTemplateRepositoryTests {
     private JdbcTemplate jdbc;
     private NotificationTemplateService service;
+    private AnnotationConfigApplicationContext repositories;
 
     @BeforeEach
     void setUp() {
@@ -31,7 +34,13 @@ class NotificationTemplateRepositoryTests {
                 + "sort_order INT, status INT, UNIQUE(option_set_id, code))");
         new ResourceDatabasePopulator(new ClassPathResource("db/migration/V3__seed_streak_message_templates.sql"))
                 .execute(source);
-        service = new NotificationTemplateService(new NotificationTemplateRepository(jdbc), new ObjectMapper());
+        repositories = NotificationRepositoryTestConfiguration.open(source);
+        service = new NotificationTemplateService(repositories.getBean(NotificationTemplateRepository.class), new ObjectMapper());
+    }
+
+    @AfterEach
+    void closeRepositories() {
+        if (repositories != null) repositories.close();
     }
 
     @Test

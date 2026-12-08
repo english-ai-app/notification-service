@@ -8,7 +8,7 @@ import com.EnglishApp.notification_service.domain.dto.TestNotificationResponse;
 import com.EnglishApp.notification_service.domain.dto.NotificationMessageTemplate;
 import com.EnglishApp.notification_service.domain.dto.NotificationJobResponse;
 import com.EnglishApp.notification_service.repo.NotificationDeliveryRepository;
-import com.EnglishApp.notification_service.repo.StreakReminderRepository;
+import com.EnglishApp.notification_service.repo.NotificationScheduleRepository;
 import com.EnglishApp.notification_service.service.FirebasePushService;
 import com.EnglishApp.notification_service.service.NotificationTemplateService;
 import com.EnglishApp.notification_service.service.StreakReminderService;
@@ -31,7 +31,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class StreakReminderServiceImpl implements StreakReminderService {
-    private final StreakReminderRepository reminderRepository;
+    private final NotificationScheduleRepository reminderRepository;
     private final FirebasePushService firebasePushService;
     private final NotificationDeliveryRepository deliveryRepository;
     private final NotificationTemplateService templateService;
