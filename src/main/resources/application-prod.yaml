@@ -13,7 +13,7 @@ spring:
       data-source-properties:
         connectionTimeZone: '+07:00'
         forceConnectionTimeZoneToSession: true
-    url: 'jdbc:mysql://gateway01.ap-northeast-1.prod.aws.tidbcloud.com:4000/notification_service?sslMode=VERIFY_IDENTITY'
+    url: 'jdbc:mysql://gateway01.ap-northeast-1.prod.aws.tidbcloud.com:4000/notification_service?sslMode=VERIFY_IDENTITY&connectionTimeZone=%2B07:00&forceConnectionTimeZoneToSession=true'
     username: '2tJAoDojPNt1bmo.root'
     password: 'lRx4ucLAgCiWyVww'
 

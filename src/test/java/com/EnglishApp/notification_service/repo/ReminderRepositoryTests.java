@@ -30,7 +30,7 @@ class ReminderRepositoryTests {
         jdbc = new JdbcTemplate(source);
         jdbc.execute("CREATE SCHEMA gamification_service");
         jdbc.execute("CREATE SCHEMA learning_service");
-        jdbc.execute("CREATE TABLE gamification_service.user_streak_days (user_id BIGINT, activity_date DATE)");
+        jdbc.execute("CREATE TABLE gamification_service.user_streak_days (user_id BIGINT, activity_date DATE, completed BOOLEAN DEFAULT TRUE, freeze_used BOOLEAN DEFAULT FALSE)");
         jdbc.execute("CREATE TABLE gamification_service.user_progress (user_id BIGINT, last_active_date DATE, current_streak INT)");
         jdbc.execute("CREATE TABLE learning_service.practice_sessions (user_id BIGINT, status INT, completed_at DATETIME)");
         repositories = NotificationRepositoryTestConfiguration.open(source);
@@ -44,7 +44,7 @@ class ReminderRepositoryTests {
 
     @Test
     void skipsRecordedStreakAndCompletedPracticeWhileGamificationIsDelayed() {
-        jdbc.update("INSERT INTO gamification_service.user_streak_days VALUES (?, ?)", 1L, date);
+        jdbc.update("INSERT INTO gamification_service.user_streak_days (user_id, activity_date) VALUES (?, ?)", 1L, date);
         jdbc.update("INSERT INTO learning_service.practice_sessions VALUES (?, ?, ?)",
                 2L, Const.COMPLETED_PRACTICE_STATUS, date.atTime(7, 0));
         jdbc.update("INSERT INTO gamification_service.user_progress VALUES (?, ?, ?)", 4L, date, 5);
@@ -53,6 +53,16 @@ class ReminderRepositoryTests {
         assertTrue(repository.hasStudiedOnDate(2L, date, date.atStartOfDay(), date.plusDays(1).atStartOfDay()));
         assertTrue(repository.hasStudiedOnDate(4L, date, date.atStartOfDay(), date.plusDays(1).atStartOfDay()));
         assertFalse(repository.hasStudiedOnDate(3L, date, date.atStartOfDay(), date.plusDays(1).atStartOfDay()));
+    }
+
+    @Test
+    void freezeWithoutStudyDoesNotSuppressReminderAndLateStudyStillDoes() {
+        jdbc.update("INSERT INTO gamification_service.user_streak_days VALUES (?, ?, FALSE, TRUE)", 5L, date);
+        jdbc.update("INSERT INTO gamification_service.user_progress VALUES (?, ?, ?)", 5L, date, 5);
+        assertFalse(repository.hasStudiedOnDate(5L, date, date.atStartOfDay(), date.plusDays(1).atStartOfDay()));
+
+        jdbc.update("UPDATE gamification_service.user_streak_days SET completed = TRUE WHERE user_id = ?", 5L);
+        assertTrue(repository.hasStudiedOnDate(5L, date, date.atStartOfDay(), date.plusDays(1).atStartOfDay()));
     }
 
     @Test
