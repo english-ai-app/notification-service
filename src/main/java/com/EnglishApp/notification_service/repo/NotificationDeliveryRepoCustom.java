@@ -5,6 +5,4 @@ import java.time.LocalTime;
 
 public interface NotificationDeliveryRepoCustom {
     boolean claim(Long userId, String notificationType, LocalDate date, LocalTime time, String owner);
-
-    void finish(String owner, String status, Long notificationId);
 }

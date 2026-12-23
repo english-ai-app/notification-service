@@ -50,13 +50,12 @@ class StreakReminderServiceImplTests {
         Clock clock = Clock.fixed(Instant.parse("2026-12-07T06:00:00Z"), ZoneId.of("UTC"));
         service = new StreakReminderServiceImpl(repository, pushService, deliveryRepository, templateService, clock);
         ReflectionTestUtils.setField(service, "catchUpWindow", Duration.ofDays(2));
-        ReflectionTestUtils.setField(service, "learningTimezone", "UTC");
         candidate = new StreakReminderCandidate(10L, 1L, LocalTime.MIDNIGHT, Const.TIME_ZONE);
         when(repository.findCandidates()).thenReturn(List.of(candidate));
     }
 
     @Test
-    void skipsUserWithStreakOrCompletedPracticeAndConvertsVietnamDayToLearningDatabaseTime() {
+    void skipsUserWithStreakOrCompletedPracticeAndChecksVietnamDayInLearningDatabaseTime() {
         when(repository.hasStudiedOnDate(eq(1L), any(), any(), any())).thenReturn(true);
 
         NotificationJobResponse result = service.sendDueReminders();
@@ -66,8 +65,8 @@ class StreakReminderServiceImplTests {
         assertEquals(0, result.getFailedScheduleCount());
 
         LocalDate date = LocalDate.of(2026, 12, 7);
-        verify(repository).hasStudiedOnDate(1L, date, date.atStartOfDay().minusHours(7),
-                date.plusDays(1).atStartOfDay().minusHours(7));
+        verify(repository).hasStudiedOnDate(1L, date, date.atStartOfDay(),
+                date.plusDays(1).atStartOfDay());
         verifyNoInteractions(pushService);
         verifyNoInteractions(deliveryRepository, templateService);
     }

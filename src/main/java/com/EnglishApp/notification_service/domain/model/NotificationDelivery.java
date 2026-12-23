@@ -6,12 +6,14 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "notification_deliveries")
 @Getter
+@Setter
 @NoArgsConstructor
 public class NotificationDelivery {
     @EmbeddedId

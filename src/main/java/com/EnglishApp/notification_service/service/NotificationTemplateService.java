@@ -21,8 +21,8 @@ public class NotificationTemplateService {
     public NotificationMessageTemplate resolve(String notificationType, LocalTime reminderTime) {
         String timeCode = DateUtils.formatCompactTime(reminderTime);
         String json = templateRepository.findTemplate(notificationType, timeCode)
-                .orElseThrow(() -> new IllegalStateException(
-                        "No active notification template for type=" + notificationType + " time=" + timeCode));
+                .orElseThrow(() -> new IllegalStateException("No active notification template for type=" + notificationType + " time=" + timeCode));
+
         try {
             NotificationMessageTemplate template = objectMapper.readValue(json, NotificationMessageTemplate.class);
             if (template == null || DataUtil.isNullOrEmpty(template.getTitle())

@@ -94,14 +94,14 @@ class ReminderRepositoryTests {
 
     @Test
     void migratesStreakHistoryAndAllowsAnotherTypeAtTheSameTime() {
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V1__create_streak_reminder_deliveries.sql"))
+        new ResourceDatabasePopulator(new ClassPathResource("db/manual/01_create_streak_reminder_deliveries.sql"))
                 .execute(source);
         jdbc.update("""
                 INSERT INTO streak_reminder_deliveries
                     (user_id, reminder_date, reminder_time, status, owner, attempts, claimed_at, notification_id)
                 VALUES (?, ?, ?, 'SENT', 'previous-release', 1, CURRENT_TIMESTAMP, 100)
                 """, 1L, date, LocalTime.NOON);
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V2__create_notification_deliveries.sql"))
+        new ResourceDatabasePopulator(new ClassPathResource("db/manual/02_create_notification_deliveries.sql"))
                 .execute(source);
 
         assertEquals(100L, jdbc.queryForObject("""

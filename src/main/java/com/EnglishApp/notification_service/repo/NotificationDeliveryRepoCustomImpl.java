@@ -4,7 +4,6 @@ import com.EnglishApp.notification_service.common.Const;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
@@ -34,7 +33,11 @@ public class NotificationDeliveryRepoCustomImpl implements NotificationDeliveryR
                 .setParameter("reminderTime", time)
                 .setParameter("owner", owner)
                 .executeUpdate());
-        if (Integer.valueOf(1).equals(inserted)) return true;
+
+        if (Integer.valueOf(1).equals(inserted)){
+            return true;
+        }
+
         return Boolean.TRUE.equals(writeTransaction.execute(transaction -> em.createNativeQuery("""
                 UPDATE notification_deliveries
                 SET status = 'PROCESSING', owner = :owner, attempts = attempts + 1, claimed_at = CURRENT_TIMESTAMP
@@ -53,17 +56,4 @@ public class NotificationDeliveryRepoCustomImpl implements NotificationDeliveryR
                 .executeUpdate() == 1));
     }
 
-    @Override
-    @Transactional
-    public void finish(String owner, String status, Long notificationId) {
-        em.createNativeQuery("""
-                UPDATE notification_deliveries
-                SET status = :status, notification_id = :notificationId, updated_at = CURRENT_TIMESTAMP
-                WHERE owner = :owner AND status = 'PROCESSING'
-                """)
-                .setParameter("status", status)
-                .setParameter("notificationId", notificationId)
-                .setParameter("owner", owner)
-                .executeUpdate();
-    }
 }

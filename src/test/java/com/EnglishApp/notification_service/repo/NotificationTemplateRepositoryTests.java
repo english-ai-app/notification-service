@@ -32,7 +32,7 @@ class NotificationTemplateRepositoryTests {
         jdbc.execute("CREATE TABLE option_set_value (id BIGINT AUTO_INCREMENT PRIMARY KEY, option_set_id BIGINT, "
                 + "code VARCHAR(64), value VARCHAR(255), data_type VARCHAR(16), label VARCHAR(128), "
                 + "sort_order INT, status INT, UNIQUE(option_set_id, code))");
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V3__seed_streak_message_templates.sql"))
+        new ResourceDatabasePopulator(new ClassPathResource("db/manual/03_seed_streak_message_templates.sql"))
                 .execute(source);
         repositories = NotificationRepositoryTestConfiguration.open(source);
         service = new NotificationTemplateService(repositories.getBean(NotificationTemplateRepository.class), new ObjectMapper());
