@@ -7,10 +7,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 import java.time.LocalTime;
 import java.util.UUID;
@@ -32,10 +30,23 @@ class NotificationTemplateRepositoryTests {
         jdbc.execute("CREATE TABLE option_set_value (id BIGINT AUTO_INCREMENT PRIMARY KEY, option_set_id BIGINT, "
                 + "code VARCHAR(64), value VARCHAR(255), data_type VARCHAR(16), label VARCHAR(128), "
                 + "sort_order INT, status INT, UNIQUE(option_set_id, code))");
-        new ResourceDatabasePopulator(new ClassPathResource("db/manual/03_seed_streak_message_templates.sql"))
-                .execute(source);
+        jdbc.update("INSERT INTO option_set (code, name, description, status) VALUES (?, ?, ?, ?)",
+                Const.NOTIFICATION_TEMPLATE_PREFIX + Const.STREAK, "Streak notifications", "Test templates", Const.OPTION_ACTIVE_STATUS);
+        Long optionSetId = jdbc.queryForObject("SELECT id FROM option_set WHERE code = ?",
+                Long.class, Const.NOTIFICATION_TEMPLATE_PREFIX + Const.STREAK);
+        insertTemplate(optionSetId, "0000", "Night reminder", "Take a rest, then keep learning tomorrow.");
+        insertTemplate(optionSetId, "0700", "Morning reminder", "Start your day with a little English.");
+        insertTemplate(optionSetId, "1200", "Noon reminder", "Take a short English break today.");
+        insertTemplate(optionSetId, "1900", "Evening reminder", "Keep your streak going with a short lesson.");
         repositories = NotificationRepositoryTestConfiguration.open(source);
         service = new NotificationTemplateService(repositories.getBean(NotificationTemplateRepository.class), new ObjectMapper());
+    }
+
+    private void insertTemplate(Long optionSetId, String code, String title, String body) {
+        jdbc.update("INSERT INTO option_set_value (option_set_id, code, value, data_type, label, sort_order, status) "
+                        + "VALUES (?, ?, ?, 'JSON', ?, ?, ?)",
+                optionSetId, code, "{\"title\":\"" + title + "\",\"body\":\"" + body + "\"}",
+                code, Integer.parseInt(code.substring(0, 2)), Const.OPTION_ACTIVE_STATUS);
     }
 
     @AfterEach

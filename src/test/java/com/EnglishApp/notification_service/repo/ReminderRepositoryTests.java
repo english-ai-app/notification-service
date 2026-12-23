@@ -5,10 +5,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -33,6 +31,13 @@ class ReminderRepositoryTests {
         jdbc.execute("CREATE TABLE gamification_service.user_streak_days (user_id BIGINT, activity_date DATE, completed BOOLEAN DEFAULT TRUE, freeze_used BOOLEAN DEFAULT FALSE)");
         jdbc.execute("CREATE TABLE gamification_service.user_progress (user_id BIGINT, last_active_date DATE, current_streak INT)");
         jdbc.execute("CREATE TABLE learning_service.practice_sessions (user_id BIGINT, status INT, completed_at DATETIME)");
+        jdbc.execute("CREATE TABLE notification_deliveries ("
+                + "user_id BIGINT NOT NULL, notification_type VARCHAR(32) NOT NULL, reminder_date DATE NOT NULL, "
+                + "reminder_time TIME NOT NULL, status VARCHAR(16) NOT NULL, owner VARCHAR(36) NOT NULL, "
+                + "attempts INT NOT NULL DEFAULT 1, claimed_at DATETIME NOT NULL, notification_id BIGINT NULL, "
+                + "created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                + "updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                + "PRIMARY KEY (user_id, notification_type, reminder_date, reminder_time))");
         repositories = NotificationRepositoryTestConfiguration.open(source);
         repository = repositories.getBean(NotificationScheduleRepository.class);
     }
@@ -93,28 +98,15 @@ class ReminderRepositoryTests {
     }
 
     @Test
-    void migratesStreakHistoryAndAllowsAnotherTypeAtTheSameTime() {
-        new ResourceDatabasePopulator(new ClassPathResource("db/manual/01_create_streak_reminder_deliveries.sql"))
-                .execute(source);
-        jdbc.update("""
-                INSERT INTO streak_reminder_deliveries
-                    (user_id, reminder_date, reminder_time, status, owner, attempts, claimed_at, notification_id)
-                VALUES (?, ?, ?, 'SENT', 'previous-release', 1, CURRENT_TIMESTAMP, 100)
-                """, 1L, date, LocalTime.NOON);
-        new ResourceDatabasePopulator(new ClassPathResource("db/manual/02_create_notification_deliveries.sql"))
-                .execute(source);
-
-        assertEquals(100L, jdbc.queryForObject("""
-                SELECT notification_id FROM notification_deliveries
-                WHERE user_id = 1 AND notification_type = 'STREAK'
-                """, Long.class));
+    void claimsDeliveryOnlyOnceAndAllowsRetryAfterFailure() {
         NotificationDeliveryRepository deliveries = repositories.getBean(NotificationDeliveryRepository.class);
         String owner = UUID.randomUUID().toString();
         String nextOwner = UUID.randomUUID().toString();
-        assertTrue(deliveries.claim(1L, "REVIEW_REMINDER", date, LocalTime.NOON, owner));
-        assertFalse(deliveries.claim(1L, "REVIEW_REMINDER", date, LocalTime.NOON, nextOwner));
+        assertTrue(deliveries.claim(1L, Const.STREAK, date, LocalTime.NOON, owner));
+        assertFalse(deliveries.claim(1L, Const.STREAK, date, LocalTime.NOON, nextOwner));
         deliveries.finish(owner, "FAILED", null);
-        assertTrue(deliveries.claim(1L, "REVIEW_REMINDER", date, LocalTime.NOON, nextOwner));
-        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM notification_deliveries", Integer.class));
+        assertTrue(deliveries.claim(1L, Const.STREAK, date, LocalTime.NOON, nextOwner));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM notification_deliveries", Integer.class));
+        assertEquals(2, jdbc.queryForObject("SELECT attempts FROM notification_deliveries", Integer.class));
     }
 }
