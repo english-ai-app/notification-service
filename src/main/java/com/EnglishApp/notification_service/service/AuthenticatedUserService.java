@@ -1,6 +1,5 @@
 package com.EnglishApp.notification_service.service;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -8,13 +7,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AuthenticatedUserService {
-    @Value("${app.test-auth.enabled:false}")
-    private boolean testAuthEnabled;
-
     public long getUserId(Jwt jwt) {
-        if (testAuthEnabled) {
-            return 1L;
-        }
         if (jwt == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication is required");
         }

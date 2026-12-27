@@ -1,7 +1,14 @@
 spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: http://auth-service:8082/.well-known/jwks.json
+
   kafka:
+    bootstrap-servers: kafka:29092
     listener:
-      auto-startup: false
+      auto-startup: true
     properties:
       "[security.protocol]": ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
       "[sasl.mechanism]": ${KAFKA_SASL_MECHANISM:PLAIN}
@@ -21,5 +28,9 @@ logging:
   level:
     root: ${LOG_LEVEL:INFO}
     com.EnglishApp.notification_service: ${NOTIFICATION_LOG_LEVEL:INFO}
-    org.hibernate.SQL: ${SQL_LOG_LEVEL:DEBUG}
-    org.hibernate.orm.jdbc.bind: ${SQL_BIND_LOG_LEVEL:OFF}
+    org.hibernate.SQL: WARN
+    org.hibernate.orm.jdbc.bind: "OFF"
+
+firebase:
+  # File được mount vào container, xem deploy/compose.yaml
+  credentials-path: /app/secrets/firebase.json

@@ -2,16 +2,15 @@ server:
   port: ${PORT:${SERVER_PORT:9009}}
 
 spring:
+  # Không chỉ định profile thì chạy dev
+  profiles:
+    default: dev
   application:
     name: notification-service
 
   datasource:
-    url: ${NOTIFICATION_DB_URL:jdbc:mysql://localhost:3306/notification_service?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Bangkok}
-    username: ${NOTIFICATION_DB_USERNAME:root}
-    password: ${NOTIFICATION_DB_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
   kafka:
-    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
       group-id: notification-service
       auto-offset-reset: earliest
@@ -24,15 +23,6 @@ spring:
       ddl-auto: none
     open-in-view: false
 
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          jwk-set-uri: ${AUTH_JWK_SET_URI:http://localhost:8082/.well-known/jwks.json}
-
-firebase:
-  credentials-path: ${FIREBASE_CREDENTIALS_PATH:src/main/resources/firebase/serviceAccountKey.json}
-
 app:
   jobs:
     streak:
@@ -40,7 +30,5 @@ app:
       interval: ${STREAK_REMINDER_INTERVAL:PT10M}
       initial-delay: ${STREAK_REMINDER_INITIAL_DELAY:PT30S}
       catch-up-window: ${STREAK_REMINDER_CATCH_UP_WINDOW:PT1H}
-  test-auth:
-    enabled: ${NOTIFICATION_TEST_AUTH_ENABLED:true}
   kafka:
     user-registered-topic: ${USER_REGISTERED_TOPIC:english-app.user-registered.v1}
